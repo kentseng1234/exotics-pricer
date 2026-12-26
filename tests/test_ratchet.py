@@ -1,9 +1,13 @@
+import itertools
 from functools import lru_cache
 
+import numpy as np
 import pytest
 
 from pricers.bs import bs_put
-from pricers.ratchet import ratchet_put_mc
+from pricers.lookback import lookback_put_tree
+from pricers.ratchet import ratchet_put_mc, ratchet_put_tree
+from pricers.tree import crr_params, crr_vanilla
 
 S0, K0, R, Q, SIGMA, T = 100.0, 100.0, 0.05, 0.0, 0.25, 1.0
 MONTHLY, DAILY = 12, 252
@@ -50,3 +54,37 @@ def test_rejects_bad_schedules(bad):
     args = {"ratio": 0.9, "n_resets": MONTHLY} | bad
     with pytest.raises(ValueError):
         ratchet_put_mc(S0, K0, R, Q, SIGMA, T, args["ratio"], args["n_resets"], DAILY, 1_000, SEED)
+
+
+def test_tree_ratio_zero_is_the_vanilla_tree():
+    tree = ratchet_put_tree(S0, K0, R, Q, SIGMA, T, 0.0, MONTHLY, DAILY)
+    assert tree == pytest.approx(crr_vanilla(S0, K0, R, Q, SIGMA, T, DAILY), abs=1e-10)
+
+
+def test_tree_resetting_every_step_at_ratio_one_is_the_lookback_tree():
+    n = 60
+    tree = ratchet_put_tree(S0, S0, R, Q, SIGMA, T, 1.0, n, n)
+    assert tree == pytest.approx(lookback_put_tree(S0, R, Q, SIGMA, T, n), abs=1e-10)
+
+
+@pytest.mark.parametrize("ratio, n_resets, n", [(0.9, 3, 6), (0.95, 2, 8), (1.0, 4, 8)])
+def test_tree_matches_brute_force_over_every_path(ratio, n_resets, n):
+    _, u, d, p, disc = crr_params(R, Q, SIGMA, T, n)
+    every = n // n_resets
+    expected = 0.0
+    for moves in itertools.product((0, 1), repeat=n):
+        prices = S0 * np.cumprod([u if m else d for m in moves])
+        observed = np.concatenate([[S0], prices[every - 1 :: every]])
+        strike = max(K0, ratio * observed.max())
+        payoff = max(strike - prices[-1], 0.0)
+        expected += p ** sum(moves) * (1 - p) ** (n - sum(moves)) * payoff
+    expected *= disc**n
+    assert ratchet_put_tree(S0, K0, R, Q, SIGMA, T, ratio, n_resets, n) == pytest.approx(expected, abs=1e-10)
+
+
+@pytest.mark.parametrize("ratio, expected", [(0.9, 9.03), (0.8, 7.61)])
+def test_tree_known_monthly_prices_and_agreement_with_mc(ratio, expected):
+    tree = ratchet_put_tree(S0, K0, R, Q, SIGMA, T, ratio, MONTHLY, DAILY)
+    price, se = mc(ratio)
+    assert tree == pytest.approx(expected, abs=0.01)
+    assert abs(tree - price) < 0.05
