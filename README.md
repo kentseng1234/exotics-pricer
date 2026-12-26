@@ -12,6 +12,7 @@ A pricing engine, written in Python from a blank folder, for three exotic equity
 | `pricers/mc.py` | GBM path simulator with antithetic variates; `mc_estimate` returns (price, standard error) |
 | `pricers/tree.py` | CRR binomial tree for European and American calls and puts |
 | `pricers/lookback.py` | Floating-strike lookback put: closed form (Goldman-Sosin-Gatto, continuous monitoring) and Monte Carlo with discrete fixings, optionally with a Brownian bridge for continuous monitoring; CRR tree with a running-maximum state |
+| `pricers/ratchet.py` | Ratchet put (strike resets to a fraction of the running high): Monte Carlo |
 
 Base case throughout: S0 = 100, K = 100, r = 5%, sigma = 25%, T = 1 year, no dividends. Call 12.34, put 7.46, lookback put 18.72.
 
