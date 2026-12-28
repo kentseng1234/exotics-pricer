@@ -73,6 +73,27 @@ class AutocallResult:
     pv_principal: np.ndarray  # per path: discounted principal repaid
     pv_coupon_units: np.ndarray  # per path: sum of discount factors on dates a coupon was paid
     discount_factors: np.ndarray  # per observation date
+    end_index: np.ndarray  # per path: index of the observation date on which the note ended
+    loss_at_maturity: np.ndarray  # per path: ran to maturity and finished below the knock-in
+    obs_times: np.ndarray
+
+    @property
+    def end_probabilities(self):
+        """Probability the note ends on each observation date (called early, or at maturity)."""
+        return np.bincount(self.end_index, minlength=len(self.obs_times)) / len(self.end_index)
+
+    @property
+    def prob_called_early(self):
+        return float(np.mean(self.end_index < len(self.obs_times) - 1))
+
+    @property
+    def prob_loss(self):
+        return float(np.mean(self.loss_at_maturity))
+
+    @property
+    def expected_life(self):
+        """Average time in years until the note redeems."""
+        return float(np.mean(self.obs_times[self.end_index]))
 
 
 def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, steps_per_period=1):
@@ -100,6 +121,8 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
     pv_principal = np.zeros(n_paths)
     pv_coupon_units = np.zeros(n_paths)
     last = terms.n_obs - 1
+    end_index = np.full(n_paths, last)
+    loss_at_maturity = np.zeros(n_paths, dtype=bool)
     for i in range(terms.n_obs):
         level = levels[:, i]
         pays_coupon = alive & (level >= terms.coupon_barrier)
@@ -107,12 +130,16 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
         if i < last:
             called = alive & (level >= terms.autocall_barrier)
             pv_principal[called] += terms.notional * discount[i]
+            end_index[called] = i
             alive &= ~called
         else:
             knocked_in = level < terms.knock_in_barrier
             redemption = np.where(knocked_in, terms.notional * level, terms.notional)
             pv_principal[alive] += redemption[alive] * discount[i]
+            loss_at_maturity = alive & knocked_in
 
     values = pv_principal + terms.coupon * terms.notional * pv_coupon_units
     price, se = mc_estimate(values)
-    return AutocallResult(price, se, pv_principal, pv_coupon_units, discount)
+    return AutocallResult(
+        price, se, pv_principal, pv_coupon_units, discount, end_index, loss_at_maturity, terms.obs_times
+    )

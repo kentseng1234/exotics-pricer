@@ -84,3 +84,34 @@ def test_base_case_price_is_near_par_and_has_a_small_error():
     result = price_autocall(100.0, R, Q, SIGMA, TERMS, 200_000, 6)
     assert 95.0 < result.price < 105.0
     assert result.std_error < 0.05
+
+
+@pytest.fixture(scope="module")
+def base_case():
+    return price_autocall(100.0, R, Q, SIGMA, TERMS, 200_000, 6)
+
+
+def test_about_half_are_called_on_the_first_date(base_case):
+    assert base_case.end_probabilities[0] == pytest.approx(0.50, abs=0.02)
+
+
+def test_about_84_percent_are_called_early(base_case):
+    assert base_case.prob_called_early == pytest.approx(0.84, abs=0.02)
+
+
+def test_about_6_percent_lose_money_at_maturity(base_case):
+    assert base_case.prob_loss == pytest.approx(0.06, abs=0.01)
+
+
+def test_end_probabilities_add_up_and_life_is_sensible(base_case):
+    probs = base_case.end_probabilities
+    assert probs.sum() == pytest.approx(1.0, abs=1e-12)
+    assert probs[-1] == pytest.approx(1.0 - base_case.prob_called_early, abs=1e-12)
+    assert 0.25 < base_case.expected_life < 3.0
+
+
+def test_zero_vol_cases_end_where_expected():
+    called = price_autocall(100.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
+    assert called.end_probabilities[0] == 1.0 and called.expected_life == 0.25
+    lost = price_autocall(40.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
+    assert lost.prob_loss == 1.0 and lost.expected_life == 3.0
