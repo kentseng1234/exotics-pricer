@@ -133,3 +133,58 @@ def test_repricing_at_the_fair_coupon_on_another_seed_is_par_within_error(base_c
     # The fair coupon was itself estimated on seed 6, so both runs' errors count.
     combined = np.hypot(base_case.std_error, other.std_error)
     assert abs(other.price - 100.0) < 2 * combined
+
+
+def discount(t):
+    return np.exp(-(R + SPREAD) * np.asarray(t))
+
+
+def test_memory_pays_missed_coupons_when_the_barrier_is_next_met():
+    # From 65 with no vol the stock drifts at r - q and first reaches 70 between 2.0 and 2.25
+    # years, so the first coupon is on date 9. With memory, date 9 also pays the 8 missed ones.
+    times = TERMS.obs_times
+    assert 65.0 * np.exp((R - Q) * times[7]) < 70.0 < 65.0 * np.exp((R - Q) * times[8])
+    c = TERMS.coupon
+    plain = price_autocall(65.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
+    memory = price_autocall(65.0, R, Q, TINY_VOL, AutocallTerms(memory=True), 1_000, 1)
+    principal = 100.0 * discount(3.0)
+    assert plain.price == pytest.approx(principal + c * 100.0 * discount(times[8:]).sum(), abs=1e-6)
+    assert memory.price == pytest.approx(
+        principal + c * 100.0 * (9 * discount(times[8]) + discount(times[9:]).sum()), abs=1e-6
+    )
+
+
+def test_non_call_period_delays_the_first_call():
+    # From 100 with no vol the note is above the autocall level on every date, so with
+    # four non-call periods it is called on date 5, after five coupons.
+    terms = AutocallTerms(non_call_periods=4)
+    result = price_autocall(100.0, R, Q, TINY_VOL, terms, 1_000, 1)
+    times = TERMS.obs_times[:5]
+    expected = 100.0 * discount(times[-1]) + TERMS.coupon * 100.0 * discount(times).sum()
+    assert result.price == pytest.approx(expected, abs=1e-6)
+    assert result.end_probabilities[4] == 1.0
+
+
+def fair_annual(**changes):
+    return 4 * price_autocall(100.0, R, Q, SIGMA, AutocallTerms(**changes), 200_000, 6).fair_coupon
+
+
+def test_memory_lowers_the_fair_coupon(base_case):
+    # Missed coupons are paid later, so each coupon unit is worth more and less is needed.
+    assert fair_annual(memory=True) < 4 * base_case.fair_coupon - 0.005
+
+
+def test_one_year_non_call_lowers_the_fair_coupon(base_case):
+    # The investor collects coupons for at least a year even if the stock rallies.
+    assert fair_annual(non_call_periods=4) < 4 * base_case.fair_coupon - 0.005
+
+
+def test_knock_in_level_moves_the_fair_coupon_with_the_risk(base_case):
+    # A higher knock-in means more losses at maturity, so the investor needs a higher coupon.
+    assert fair_annual(knock_in_barrier=0.5) < 4 * base_case.fair_coupon < fair_annual(knock_in_barrier=0.7)
+
+
+@pytest.mark.parametrize("bad", [{"non_call_periods": -1}, {"non_call_periods": 12}])
+def test_rejects_bad_non_call_periods(bad):
+    with pytest.raises(ValueError):
+        AutocallTerms(**bad)
