@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pricers.mc import simulate_gbm
+from pricers.mc import mc_estimate, simulate_gbm
 
 
 @dataclass(frozen=True)
@@ -62,3 +62,57 @@ def simulate_observations(spot, r, q, sigma, terms, n_paths, seed, steps_per_per
     log_paths = simulate_gbm(spot, r, q, sigma, terms.maturity, n_steps, n_paths, seed)
     obs = np.exp(log_paths[:, steps_per_period::steps_per_period])
     return obs, log_paths
+
+
+@dataclass
+class AutocallResult:
+    """Output of price_autocall. price and std_error are per note (notional terms)."""
+
+    price: float
+    std_error: float
+    pv_principal: np.ndarray  # per path: discounted principal repaid
+    pv_coupon_units: np.ndarray  # per path: sum of discount factors on dates a coupon was paid
+    discount_factors: np.ndarray  # per observation date
+
+
+def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, steps_per_period=1):
+    """Monte Carlo price of the autocallable note.
+
+    Walk through the observation dates keeping, for every path, whether the note is still
+    alive, the present value of principal repaid, and the number of coupons paid, each
+    weighted by its discount factor (pv_coupon_units). On each date:
+
+      * alive and at or above the coupon barrier: a coupon is paid.
+      * alive, not the last date, at or above the autocall barrier: the note redeems at par
+        and the path dies.
+      * last date, still alive: redeem at notional x S_T / S_0 if below the knock-in
+        barrier, otherwise at notional.
+
+    Cash flows are discounted at r + funding_spread: the note is the issuer's debt.
+    Price per path = pv_principal + coupon x notional x pv_coupon_units. The coupon only
+    enters at the end, which is why the price is linear in it.
+    """
+    obs, _ = simulate_observations(spot, r, q, sigma, terms, n_paths, seed, steps_per_period)
+    levels = obs / terms.initial_level
+    discount = np.exp(-(r + funding_spread) * terms.obs_times)
+
+    alive = np.ones(n_paths, dtype=bool)
+    pv_principal = np.zeros(n_paths)
+    pv_coupon_units = np.zeros(n_paths)
+    last = terms.n_obs - 1
+    for i in range(terms.n_obs):
+        level = levels[:, i]
+        pays_coupon = alive & (level >= terms.coupon_barrier)
+        pv_coupon_units[pays_coupon] += discount[i]
+        if i < last:
+            called = alive & (level >= terms.autocall_barrier)
+            pv_principal[called] += terms.notional * discount[i]
+            alive &= ~called
+        else:
+            knocked_in = level < terms.knock_in_barrier
+            redemption = np.where(knocked_in, terms.notional * level, terms.notional)
+            pv_principal[alive] += redemption[alive] * discount[i]
+
+    values = pv_principal + terms.coupon * terms.notional * pv_coupon_units
+    price, se = mc_estimate(values)
+    return AutocallResult(price, se, pv_principal, pv_coupon_units, discount)

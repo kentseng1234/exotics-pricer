@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pricers.autocall import AutocallTerms, simulate_observations
+from pricers.autocall import AutocallTerms, price_autocall, simulate_observations
 
 R, Q, SIGMA = 0.05, 0.015, 0.25
 TERMS = AutocallTerms()
@@ -41,3 +41,46 @@ def test_observed_prices_have_the_right_forward():
     forwards = 100.0 * np.exp((R - Q) * TERMS.obs_times)
     errors = obs.std(axis=0) / np.sqrt(len(obs))
     assert np.all(np.abs(obs.mean(axis=0) - forwards) < 3 * errors)
+
+
+SPREAD = 0.01
+TINY_VOL = 1e-8
+
+
+def test_spot_at_initial_with_no_vol_is_called_on_the_first_date():
+    # The stock drifts up from 100, so it is above the autocall barrier on date 1:
+    # one coupon plus par, discounted a quarter at r + spread.
+    result = price_autocall(100.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
+    expected = (100.0 + TERMS.coupon * 100.0) * np.exp(-(R + SPREAD) * 0.25)
+    assert result.price == pytest.approx(expected, abs=1e-6)
+
+
+def test_spot_at_40_with_no_vol_pays_nothing_and_takes_the_loss():
+    # The stock creeps from 40 to 40 e^{(r - q) 3}, never near the 70% coupon barrier,
+    # and finishes below the 60% knock-in: the investor gets 100 x S_T / 100.
+    result = price_autocall(40.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
+    s_t = 40.0 * np.exp((R - Q) * 3.0)
+    expected = 100.0 * s_t / 100.0 * np.exp(-(R + SPREAD) * 3.0)
+    assert result.price == pytest.approx(expected, abs=1e-6)
+    assert np.all(result.pv_coupon_units == 0.0)
+
+
+def test_spot_at_65_with_no_vol_has_no_loss_but_no_coupons_until_it_crosses():
+    # Between the knock-in (60) and coupon barrier (70) the note returns par at maturity.
+    terms = AutocallTerms(coupon=0.0)
+    result = price_autocall(65.0, 0.0, 0.0, TINY_VOL, terms, 1_000, 1)
+    assert result.price == pytest.approx(100.0 * np.exp(-SPREAD * 3.0), abs=1e-6)
+
+
+def test_price_is_linear_in_the_coupon():
+    low = price_autocall(100.0, R, Q, SIGMA, AutocallTerms(coupon=0.01), 20_000, 5)
+    high = price_autocall(100.0, R, Q, SIGMA, AutocallTerms(coupon=0.03), 20_000, 5)
+    np.testing.assert_array_equal(low.pv_coupon_units, high.pv_coupon_units)
+    slope = (high.price - low.price) / 0.02
+    assert slope == pytest.approx(100.0 * low.pv_coupon_units.mean(), rel=1e-10)
+
+
+def test_base_case_price_is_near_par_and_has_a_small_error():
+    result = price_autocall(100.0, R, Q, SIGMA, TERMS, 200_000, 6)
+    assert 95.0 < result.price < 105.0
+    assert result.std_error < 0.05
