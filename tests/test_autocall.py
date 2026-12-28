@@ -188,3 +188,18 @@ def test_knock_in_level_moves_the_fair_coupon_with_the_risk(base_case):
 def test_rejects_bad_non_call_periods(bad):
     with pytest.raises(ValueError):
         AutocallTerms(**bad)
+
+
+def test_american_knock_in_loses_on_every_path_the_european_one_does_and_more():
+    # Same daily paths for both. A European knock-in (S_T below 60) implies the stock closed
+    # below 60 and finished below 100, so the American loss set contains the European one.
+    european = price_autocall(100.0, R, Q, SIGMA, TERMS, 50_000, 8, steps_per_period=63)
+    american = price_autocall(100.0, R, Q, SIGMA, AutocallTerms(american_knock_in=True), 50_000, 8)
+    assert np.all(american.loss_at_maturity[european.loss_at_maturity])
+    assert american.prob_loss > european.prob_loss
+    assert american.price < european.price
+
+
+def test_american_knock_in_raises_the_fair_coupon(base_case):
+    american = price_autocall(100.0, R, Q, SIGMA, AutocallTerms(american_knock_in=True), 100_000, 6)
+    assert 4 * american.fair_coupon > 4 * base_case.fair_coupon + 0.005

@@ -18,7 +18,10 @@ class AutocallTerms:
     """Contract terms. The defaults are the 3-year quarterly note used throughout.
 
     coupon is per period, as a fraction of notional (0.0288 = 2.88% a quarter).
-    memory and non_call_periods are variations handled by the pricer in a later step.
+    memory: missed coupons are paid later, when the coupon condition is next met.
+    non_call_periods: no autocall check on the first this-many observation dates.
+    american_knock_in: the loss is triggered by any daily close below the knock-in barrier
+    during the life (plus S_T below the initial level), not just by the final price.
     """
 
     maturity: float = 3.0
@@ -31,6 +34,7 @@ class AutocallTerms:
     initial_level: float = 100.0
     memory: bool = False
     non_call_periods: int = 0
+    american_knock_in: bool = False
 
     def __post_init__(self):
         n = self.maturity * self.periods_per_year
@@ -109,7 +113,11 @@ class AutocallResult:
         return float(np.mean(self.obs_times[self.end_index]))
 
 
-def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, steps_per_period=1):
+# Trading days per quarter, used to monitor an American knock-in on a daily grid.
+DAILY_STEPS_PER_QUARTER = 63
+
+
+def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, steps_per_period=None):
     """Monte Carlo price of the autocallable note.
 
     Walk through the observation dates keeping, for every path, whether the note is still
@@ -122,13 +130,21 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
       * alive, not the last date, at or above the autocall barrier: the note redeems at par
         and the path dies.
       * last date, still alive: redeem at notional x S_T / S_0 if below the knock-in
-        barrier, otherwise at notional.
+        barrier, otherwise at notional. With an American knock-in the loss applies instead
+        if the stock closed below the barrier on any day and S_T is below S_0.
+
+    steps_per_period defaults to 1 (only the observation dates are needed), or a daily grid
+    for an American knock-in.
 
     Cash flows are discounted at r + funding_spread: the note is the issuer's debt.
     Price per path = pv_principal + coupon x notional x pv_coupon_units. The coupon only
     enters at the end, which is why the price is linear in it.
     """
-    obs, _ = simulate_observations(spot, r, q, sigma, terms, n_paths, seed, steps_per_period)
+    if steps_per_period is None:
+        steps_per_period = (
+            round(DAILY_STEPS_PER_QUARTER * 4 / terms.periods_per_year) if terms.american_knock_in else 1
+        )
+    obs, log_paths = simulate_observations(spot, r, q, sigma, terms, n_paths, seed, steps_per_period)
     levels = obs / terms.initial_level
     discount = np.exp(-(r + funding_spread) * terms.obs_times)
 
@@ -157,7 +173,11 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
             end_index[called] = i
             alive &= ~called
         else:
-            knocked_in = level < terms.knock_in_barrier
+            if terms.american_knock_in:
+                touched = np.exp(log_paths.min(axis=1)) < terms.knock_in_barrier * terms.initial_level
+                knocked_in = touched & (level < 1.0)
+            else:
+                knocked_in = level < terms.knock_in_barrier
             redemption = np.where(knocked_in, terms.notional * level, terms.notional)
             pv_principal[alive] += redemption[alive] * discount[i]
             loss_at_maturity = alive & knocked_in

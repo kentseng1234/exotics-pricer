@@ -13,7 +13,7 @@ A pricing engine, written in Python from a blank folder, for three exotic equity
 | `pricers/tree.py` | CRR binomial tree for European and American calls and puts |
 | `pricers/lookback.py` | Floating-strike lookback put: closed form (Goldman-Sosin-Gatto, continuous monitoring) and Monte Carlo with discrete fixings, optionally with a Brownian bridge for continuous monitoring; CRR tree with a running-maximum state |
 | `pricers/ratchet.py` | Ratchet put (strike resets to a fraction of the running high): Monte Carlo and a CRR tree with a reset-date high state |
-| `pricers/autocall.py` | Autocallable note: terms, simulation on observation dates, Monte Carlo price, call and loss probabilities, expected life |
+| `pricers/autocall.py` | Autocallable note: Monte Carlo price, fair coupon, call and loss probabilities, expected life; memory coupons, non-call period, American knock-in |
 
 Base case throughout: S0 = 100, K = 100, r = 5%, sigma = 25%, T = 1 year, no dividends. Call 12.34, put 7.46, lookback put 18.72.
 
