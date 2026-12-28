@@ -76,6 +76,7 @@ class AutocallResult:
     end_index: np.ndarray  # per path: index of the observation date on which the note ended
     loss_at_maturity: np.ndarray  # per path: ran to maturity and finished below the knock-in
     obs_times: np.ndarray
+    notional: float
 
     @property
     def end_probabilities(self):
@@ -89,6 +90,16 @@ class AutocallResult:
     @property
     def prob_loss(self):
         return float(np.mean(self.loss_at_maturity))
+
+    @property
+    def fair_coupon(self):
+        """Coupon per period that makes the note worth exactly its notional on these paths.
+
+        The price is mean(pv_principal) + coupon x notional x mean(pv_coupon_units), and the
+        coupon units don't depend on the coupon's size, so setting price = notional is one
+        division on the same simulation.
+        """
+        return (self.notional - self.pv_principal.mean()) / (self.notional * self.pv_coupon_units.mean())
 
     @property
     def expected_life(self):
@@ -141,5 +152,6 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
     values = pv_principal + terms.coupon * terms.notional * pv_coupon_units
     price, se = mc_estimate(values)
     return AutocallResult(
-        price, se, pv_principal, pv_coupon_units, discount, end_index, loss_at_maturity, terms.obs_times
+        price, se, pv_principal, pv_coupon_units, discount, end_index, loss_at_maturity, terms.obs_times,
+        terms.notional,
     )

@@ -115,3 +115,21 @@ def test_zero_vol_cases_end_where_expected():
     assert called.end_probabilities[0] == 1.0 and called.expected_life == 0.25
     lost = price_autocall(40.0, R, Q, TINY_VOL, TERMS, 1_000, 1)
     assert lost.prob_loss == 1.0 and lost.expected_life == 3.0
+
+
+def test_base_case_fair_coupon(base_case):
+    assert base_case.fair_coupon == pytest.approx(0.0288, abs=0.0005)
+    assert 4 * base_case.fair_coupon == pytest.approx(0.115, abs=0.002)
+
+
+def test_repricing_at_the_fair_coupon_on_the_same_seed_gives_par(base_case):
+    terms = AutocallTerms(coupon=base_case.fair_coupon)
+    assert price_autocall(100.0, R, Q, SIGMA, terms, 200_000, 6).price == pytest.approx(100.0, abs=1e-6)
+
+
+def test_repricing_at_the_fair_coupon_on_another_seed_is_par_within_error(base_case):
+    terms = AutocallTerms(coupon=base_case.fair_coupon)
+    other = price_autocall(100.0, R, Q, SIGMA, terms, 200_000, 99)
+    # The fair coupon was itself estimated on seed 6, so both runs' errors count.
+    combined = np.hypot(base_case.std_error, other.std_error)
+    assert abs(other.price - 100.0) < 2 * combined
