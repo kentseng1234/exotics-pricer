@@ -240,3 +240,15 @@ def greeks(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, spot_bu
         gamma=(up - 2 * base + down) / h**2,
         vega=(vol_up - base) * (0.01 / vol_bump),
     )
+
+
+def greeks_vs_spot(spots, r, q, sigma, terms, n_paths, seed, funding_spread=0.01):
+    """Price, delta, gamma and vega across a range of spots, as arrays (same seed for all)."""
+    results = [greeks(s, r, q, sigma, terms, n_paths, seed, funding_spread) for s in spots]
+    return {
+        "spot": np.asarray(spots, dtype=float),
+        "price": np.array([g.price for g in results]),
+        "delta": np.array([g.delta for g in results]),
+        "gamma": np.array([g.gamma for g in results]),
+        "vega": np.array([g.vega for g in results]),
+    }

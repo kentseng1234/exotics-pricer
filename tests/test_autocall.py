@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pricers.autocall import AutocallTerms, greeks, price_autocall, simulate_observations
+from pricers.autocall import AutocallTerms, greeks, greeks_vs_spot, price_autocall, simulate_observations
 
 R, Q, SIGMA = 0.05, 0.015, 0.25
 TERMS = AutocallTerms()
@@ -256,3 +256,35 @@ def test_short_first_period_still_lands_on_the_grid_with_daily_steps():
     np.testing.assert_allclose(np.log(obs[:, 0]), log_paths[:, 26])
     np.testing.assert_allclose(np.log(obs[:, 1]), log_paths[:, 26 + 63])
     np.testing.assert_allclose(np.log(obs[:, -1]), log_paths[:, -1])
+
+
+# One day before an observation the coupon is a digital about to expire.
+DAY_BEFORE = AutocallTerms(first_obs=ONE_DAY)
+SIX_WEEKS_BEFORE = AutocallTerms(first_obs=30 / 252)
+
+
+def test_delta_spikes_above_two_at_the_coupon_barrier_the_day_before():
+    assert greeks(70.0, R, Q, SIGMA, DAY_BEFORE, 200_000, 6).delta > 2.0
+
+
+def test_delta_vanishes_just_above_the_autocall_level_the_day_before():
+    # Tomorrow it will almost surely be called: the note is fixed cash, 100 plus a coupon.
+    assert abs(greeks(104.0, R, Q, SIGMA, DAY_BEFORE, 200_000, 6).delta) < 0.01
+
+
+def test_gamma_flips_sign_across_the_coupon_barrier_the_day_before():
+    below = greeks(69.0, R, Q, SIGMA, DAY_BEFORE, 200_000, 6).gamma
+    above = greeks(71.0, R, Q, SIGMA, DAY_BEFORE, 200_000, 6).gamma
+    assert below > 0.2 and above < -0.2
+
+
+def test_six_weeks_before_everything_is_smooth():
+    curve = greeks_vs_spot(np.arange(62.5, 80.0, 2.5), R, Q, SIGMA, SIX_WEEKS_BEFORE, 100_000, 6)
+    assert curve["delta"].max() < 1.5
+    assert np.abs(np.diff(curve["delta"])).max() < 0.2
+    assert np.abs(curve["gamma"]).max() < 0.15
+
+
+def test_vega_is_negative_across_spots_on_the_trade_date():
+    curve = greeks_vs_spot([60.0, 75.0, 90.0, 100.0, 110.0], R, Q, SIGMA, TERMS, 100_000, 6)
+    assert np.all(curve["vega"] < 0)
