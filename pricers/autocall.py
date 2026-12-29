@@ -188,3 +188,38 @@ def price_autocall(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01,
         price, se, pv_principal, pv_coupon_units, discount, end_index, loss_at_maturity, terms.obs_times,
         terms.notional,
     )
+
+
+@dataclass(frozen=True)
+class AutocallGreeks:
+    price: float
+    delta: float  # per 1.00 move in spot, on the note's notional
+    gamma: float  # change in delta per 1.00 move in spot
+    vega: float  # per 1 vol point (0.01)
+
+
+def greeks(spot, r, q, sigma, terms, n_paths, seed, funding_spread=0.01, spot_bump=0.01, vol_bump=0.01):
+    """Bump-and-reprice Greeks of the autocall.
+
+    Spot is bumped up and down by spot_bump (1%) and vol up by vol_bump (one point); every
+    reprice uses the same seed, so the same random numbers drive all four runs and the
+    differences measure the bump rather than simulation noise.
+
+        delta = (V(S + h) - V(S - h)) / 2h            central difference
+        gamma = (V(S + h) - 2 V(S) + V(S - h)) / h^2  second difference
+        vega  = V(sigma + 0.01) - V(sigma)            forward difference, per vol point
+    """
+    def value(s, vol):
+        return price_autocall(s, r, q, vol, terms, n_paths, seed, funding_spread).price
+
+    h = spot * spot_bump
+    base = value(spot, sigma)
+    up = value(spot + h, sigma)
+    down = value(spot - h, sigma)
+    vol_up = value(spot, sigma + vol_bump)
+    return AutocallGreeks(
+        price=base,
+        delta=(up - down) / (2 * h),
+        gamma=(up - 2 * base + down) / h**2,
+        vega=(vol_up - base) * (0.01 / vol_bump),
+    )

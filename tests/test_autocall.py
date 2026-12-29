@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pricers.autocall import AutocallTerms, price_autocall, simulate_observations
+from pricers.autocall import AutocallTerms, greeks, price_autocall, simulate_observations
 
 R, Q, SIGMA = 0.05, 0.015, 0.25
 TERMS = AutocallTerms()
@@ -203,3 +203,26 @@ def test_american_knock_in_loses_on_every_path_the_european_one_does_and_more():
 def test_american_knock_in_raises_the_fair_coupon(base_case):
     american = price_autocall(100.0, R, Q, SIGMA, AutocallTerms(american_knock_in=True), 100_000, 6)
     assert 4 * american.fair_coupon > 4 * base_case.fair_coupon + 0.005
+
+
+@pytest.fixture(scope="module")
+def trade_date_greeks():
+    return greeks(100.0, R, Q, SIGMA, TERMS, 200_000, 6)
+
+
+def test_trade_date_delta_is_between_zero_and_one(trade_date_greeks):
+    # The investor is long the stock through the knock-in put, but capped by the autocall.
+    assert 0.0 < trade_date_greeks.delta < 1.0
+
+
+def test_trade_date_vega_is_negative(trade_date_greeks):
+    # The investor has sold the knock-in put: more vol makes a loss more likely.
+    assert trade_date_greeks.vega < 0.0
+
+
+def test_same_seed_makes_greeks_stable():
+    # Two different seeds should agree on delta to well within its size; without the
+    # common seed each difference would be swamped by noise of order std_error / h.
+    a = greeks(100.0, R, Q, SIGMA, TERMS, 100_000, 1)
+    b = greeks(100.0, R, Q, SIGMA, TERMS, 100_000, 2)
+    assert abs(a.delta - b.delta) < 0.05
