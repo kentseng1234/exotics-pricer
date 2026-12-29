@@ -86,10 +86,67 @@ def plot_delta_gamma_near_observation():
     return path
 
 
+def plot_vega_vs_spot():
+    """Vega against spot on the trade date: negative everywhere, deepest around 75 to 80."""
+    spots = np.arange(55.0, 130.5, 2.5)
+    curve = greeks_vs_spot(spots, R, Q, SIGMA, AutocallTerms(), 200_000, SEED, SPREAD)
+    i = int(np.argmin(curve["vega"]))
+
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+    ax.plot(curve["spot"], curve["vega"], color=BLUE, linewidth=2, marker="o", markersize=4)
+    ax.axhline(0, color=INK_SECONDARY, linewidth=0.8)
+    for level, name in ((60, "knock-in"), (70, "coupon"), (100, "autocall")):
+        ax.axvline(level, color=INK_SECONDARY, linewidth=1, linestyle=":")
+        ax.annotate(name, xy=(level, 0), xycoords=("data", "axes fraction"), xytext=(4, 6),
+                    textcoords="offset points", color=INK_SECONDARY, fontsize=9)
+    ax.annotate(f"{curve['vega'][i]:.2f} at spot {curve['spot'][i]:.1f}", xy=(curve["spot"][i], curve["vega"][i]),
+                xytext=(10, -6), textcoords="offset points", color=INK, fontsize=9)
+    style(ax, "Autocall vega on the trade date: negative everywhere (short the knock-in put)",
+          "Spot", "Vega (price change per vol point)")
+    fig.tight_layout()
+    path = OUT / "phase3_vega_vs_spot.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def plot_end_date_probabilities():
+    """Probability of the note ending on each observation date, base case."""
+    result = price_autocall(SPOT, R, Q, SIGMA, AutocallTerms(), 200_000, SEED, SPREAD)
+    probs = result.end_probabilities * 100
+    times = result.obs_times
+    labels = [f"{t:g}" for t in times]
+
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+    bars = ax.bar(labels[:-1], probs[:-1], color=BLUE, width=0.7, edgecolor="white", linewidth=2)
+    ax.bar(labels[-1:], probs[-1:], color=ORANGE, width=0.7, edgecolor="white", linewidth=2)
+    for x, p in zip(labels, probs):
+        ax.annotate(f"{p:.1f}%", xy=(x, p), xytext=(0, 3), textcoords="offset points", ha="center",
+                    color=INK, fontsize=9)
+    ax.annotate(
+        f"Called early: {result.prob_called_early:.1%}   Loss at maturity: {result.prob_loss:.1%}"
+        f"   Expected life: {result.expected_life:.2f} years",
+        xy=(0.98, 0.92), xycoords="axes fraction", ha="right", color=INK, fontsize=9,
+    )
+    ax.annotate("held to maturity", xy=(labels[-1], probs[-1]), xytext=(0, 16), textcoords="offset points",
+                ha="center", color=INK_SECONDARY, fontsize=9)
+    ax.grid(axis="x", visible=False)
+    style(ax, "When the autocall ends: half are called on the first date", "Observation date (years)",
+          "Probability (%)")
+    ax.grid(axis="x", visible=False)
+    fig.tight_layout()
+    path = OUT / "phase3_end_date_probabilities.png"
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     print(plot_fair_coupon_vs_vol())
     print(plot_delta_gamma_near_observation())
+    print(plot_vega_vs_spot())
+    print(plot_end_date_probabilities())
 
 
 if __name__ == "__main__":

@@ -27,3 +27,13 @@ pytest
 ```
 
 `pytest.ini` puts the repo root on the import path, so the tests can `import pricers` without needing `python -m pytest`.
+
+## Plots
+
+Each phase has a script that writes PNGs to `outputs/` (run from the repo root):
+
+```bash
+python -m scripts.phase1   # lookback: tree convergence, MC convergence, monitoring frequency
+python -m scripts.phase2   # ratchet: price vs reset ratio and frequency, one sample path
+python -m scripts.phase3   # autocall: fair coupon vs vol, delta and gamma near an observation, vega, end-date probabilities
+```
