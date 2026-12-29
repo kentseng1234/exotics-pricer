@@ -45,3 +45,29 @@ def mc_estimate(values, discount=1.0, antithetic=True):
         n = len(values) // 2
         values = 0.5 * (values[:n] + values[n:])
     return values.mean(), values.std(ddof=1) / np.sqrt(len(values))
+
+
+def simulate_gbm_at(S0, r, q, sigma, times, n_paths, seed, antithetic=True):
+    """Like simulate_gbm, but on any increasing grid of times (in years, after 0).
+
+    Returns log-prices of shape (n_paths, len(times) + 1), column 0 being log(S0). Step k
+    adds (r - q - sigma^2 / 2) dt_k + sigma sqrt(dt_k) Z with dt_k = times[k] - times[k - 1].
+    With an equally spaced grid it draws the same normals as simulate_gbm for the same seed.
+    """
+    times = np.asarray(times, dtype=float)
+    if times.ndim != 1 or len(times) == 0 or times[0] <= 0 or np.any(np.diff(times) <= 0):
+        raise ValueError("times must be a non-empty, strictly increasing array of positive times")
+    if antithetic and n_paths % 2:
+        raise ValueError("n_paths must be even when antithetic=True")
+    rng = np.random.default_rng(seed)
+    dt = np.diff(times, prepend=0.0)
+    if antithetic:
+        half = rng.standard_normal((n_paths // 2, len(times)))
+        z = np.vstack([half, -half])
+    else:
+        z = rng.standard_normal((n_paths, len(times)))
+    increments = (r - q - 0.5 * sigma**2) * dt + sigma * np.sqrt(dt) * z
+    log_paths = np.empty((n_paths, len(times) + 1))
+    log_paths[:, 0] = np.log(S0)
+    log_paths[:, 1:] = np.log(S0) + np.cumsum(increments, axis=1)
+    return log_paths

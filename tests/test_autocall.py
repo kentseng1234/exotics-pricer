@@ -226,3 +226,33 @@ def test_same_seed_makes_greeks_stable():
     a = greeks(100.0, R, Q, SIGMA, TERMS, 100_000, 1)
     b = greeks(100.0, R, Q, SIGMA, TERMS, 100_000, 2)
     assert abs(a.delta - b.delta) < 0.05
+
+
+ONE_DAY = 1 / 252
+
+
+def test_shifted_observation_dates():
+    terms = AutocallTerms(first_obs=ONE_DAY)
+    np.testing.assert_allclose(terms.obs_times, ONE_DAY + 0.25 * np.arange(12))
+
+
+@pytest.mark.parametrize("first_obs", [0.0, -0.1, 0.3])
+def test_rejects_first_observation_outside_one_period(first_obs):
+    with pytest.raises(ValueError):
+        AutocallTerms(first_obs=first_obs)
+
+
+def test_one_day_before_observation_with_no_vol_is_called_tomorrow():
+    terms = AutocallTerms(first_obs=ONE_DAY)
+    result = price_autocall(100.0, R, Q, TINY_VOL, terms, 1_000, 1)
+    expected = (100.0 + TERMS.coupon * 100.0) * np.exp(-(R + SPREAD) * ONE_DAY)
+    assert result.price == pytest.approx(expected, abs=1e-6)
+
+
+def test_short_first_period_still_lands_on_the_grid_with_daily_steps():
+    terms = AutocallTerms(first_obs=0.1)  # 25.2 days: rounded up to 26 daily steps
+    obs, log_paths = simulate_observations(100.0, R, Q, SIGMA, terms, 1_000, 3, steps_per_period=63)
+    assert log_paths.shape == (1_000, 26 + 63 * 11 + 1)
+    np.testing.assert_allclose(np.log(obs[:, 0]), log_paths[:, 26])
+    np.testing.assert_allclose(np.log(obs[:, 1]), log_paths[:, 26 + 63])
+    np.testing.assert_allclose(np.log(obs[:, -1]), log_paths[:, -1])

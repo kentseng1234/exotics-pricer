@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pricers.mc import mc_estimate, simulate_gbm
+from pricers.mc import mc_estimate, simulate_gbm_at
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,9 @@ class AutocallTerms:
     non_call_periods: no autocall check on the first this-many observation dates.
     american_knock_in: the loss is triggered by any daily close below the knock-in barrier
     during the life (plus S_T below the initial level), not just by the final price.
+    first_obs: years until the first observation, the rest following every period. None
+    (the default) is a new note, one full period away. Setting it to, say, one day prices
+    the note just before an observation date.
     """
 
     maturity: float = 3.0
@@ -35,8 +38,11 @@ class AutocallTerms:
     memory: bool = False
     non_call_periods: int = 0
     american_knock_in: bool = False
+    first_obs: float | None = None
 
     def __post_init__(self):
+        if self.first_obs is not None and not 0 < self.first_obs <= 1.0 / self.periods_per_year:
+            raise ValueError("first_obs must be in (0, one period]")
         n = self.maturity * self.periods_per_year
         if not 0 <= self.non_call_periods < n:
             raise ValueError("non_call_periods must be between 0 and the number of periods minus 1")
@@ -51,22 +57,33 @@ class AutocallTerms:
 
     @property
     def obs_times(self):
-        """Observation times in years: 1/f, 2/f, ..., maturity."""
-        return np.arange(1, self.n_obs + 1) / self.periods_per_year
+        """Observation times in years: first_obs, first_obs + 1/f, ...; for a new note
+        1/f, 2/f, ..., maturity."""
+        period = 1.0 / self.periods_per_year
+        first = period if self.first_obs is None else self.first_obs
+        return first + np.arange(self.n_obs) * period
 
 
 def simulate_observations(spot, r, q, sigma, terms, n_paths, seed, steps_per_period=1):
     """Stock prices on the observation dates, shape (n_paths, n_obs).
 
-    The simulation grid has steps_per_period steps between observations, so every
-    observation date falls exactly on a grid point. Also returns the full log-price grid,
-    which a daily-monitored knock-in needs.
+    The simulation grid has steps_per_period steps between observations (and a
+    proportional number, at least one, before a shortened first one), so every observation
+    date falls exactly on a grid point. Also returns the full log-price grid, which a
+    daily-monitored knock-in needs.
     """
     if steps_per_period < 1:
         raise ValueError(f"steps_per_period must be at least 1, got {steps_per_period}")
-    n_steps = terms.n_obs * steps_per_period
-    log_paths = simulate_gbm(spot, r, q, sigma, terms.maturity, n_steps, n_paths, seed)
-    obs = np.exp(log_paths[:, steps_per_period::steps_per_period])
+    obs_times = terms.obs_times
+    period = 1.0 / terms.periods_per_year
+    first_steps = max(1, int(np.ceil(round(obs_times[0] / period * steps_per_period, 9))))
+    grid = [np.linspace(0.0, obs_times[0], first_steps + 1)[1:]]
+    for start, end in zip(obs_times[:-1], obs_times[1:]):
+        grid.append(np.linspace(start, end, steps_per_period + 1)[1:])
+    times = np.concatenate(grid)
+    log_paths = simulate_gbm_at(spot, r, q, sigma, times, n_paths, seed)
+    obs_columns = first_steps + steps_per_period * np.arange(terms.n_obs)
+    obs = np.exp(log_paths[:, obs_columns])
     return obs, log_paths
 
 
