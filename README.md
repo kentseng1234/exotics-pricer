@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/kentseng1234/exotics-pricer/actions/workflows/tests.yml/badge.svg)](https://github.com/kentseng1234/exotics-pricer/actions/workflows/tests.yml)
 
-A pricing engine, written in Python from a blank folder, for three exotic equity options: a floating-strike lookback put, a ratchet put, and an autocallable note. Each is priced with up to three methods (Black-Scholes, a CRR binomial tree extended with a running-maximum state, and Monte Carlo), and each pricer is pinned by tests to a known answer. The thread running through the project: a vanilla option's value depends only on where the stock ends, so Black-Scholes is a formula; once the payoff depends on the path, the formula goes away, the tree needs extra state, and eventually only simulation works.
+A pricing engine, written in Python from a blank folder, for three exotic equity products: a floating-strike lookback put, a ratchet put, and an autocallable note. Each is priced with up to three methods (a Black-Scholes closed form, a CRR binomial tree extended with a running-maximum state, and Monte Carlo), and each pricer is pinned by tests to a known answer. The thread running through the project: a vanilla option's value depends only on where the stock ends, so Black-Scholes gives a formula. Once the payoff depends on the path, formulas get rare (the lookback still has one; the ratchet and the autocall don't), the tree needs extra state, and the autocall is priced by simulation alone.
 
 ## What's implemented
 
@@ -15,7 +15,9 @@ A pricing engine, written in Python from a blank folder, for three exotic equity
 | `pricers/ratchet.py` | Ratchet put (strike resets to a fraction of the running high): Monte Carlo and a CRR tree with a reset-date high state |
 | `pricers/autocall.py` | Autocallable note: Monte Carlo price, fair coupon, call and loss probabilities, expected life; memory coupons, non-call period, American knock-in; bump-and-reprice Greeks, including just before an observation date |
 
-Base case throughout: S0 = 100, K = 100, r = 5%, sigma = 25%, T = 1 year, no dividends. Call 12.34, put 7.46, lookback put 18.72.
+Base case for the vanilla, lookback and ratchet pricers: S0 = 100, K = 100, r = 5%, sigma = 25%, T = 1 year, no dividends. Call 12.34, put 7.46, lookback put 18.72.
+
+The autocall has its own base case: a 3-year note on a stock starting at 100, observed quarterly, with the autocall, coupon and knock-in barriers at 100%, 70% and 60% of the initial level; r = 5%, a 1.5% dividend yield, sigma = 25%, and cash flows discounted at r plus a 1% funding spread. On these terms the fair coupon is about 11.5% a year, which is why the default coupon is 2.88% a quarter.
 
 ## Running the tests
 
