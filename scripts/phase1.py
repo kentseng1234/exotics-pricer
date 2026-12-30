@@ -149,7 +149,10 @@ def plot_monitoring_frequency(closed):
         capsize=0, elinewidth=1.5,
     )
     reference_line(ax, closed, "Continuous monitoring (closed form)")
-    labels = {1: "1 (= ATM put)", 2: "Semi-annual", 4: "Quarterly", 12: "Monthly", 52: "Weekly", 252: "Daily"}
+    # Two-line labels (count, then name) so neighbouring names don't collide on the log axis.
+    labels = {
+        1: "1\nATM put", 2: "2\nSemi-annual", 4: "4\nQuarterly", 12: "12\nMonthly", 52: "52\nWeekly", 252: "252\nDaily",
+    }
     for n, price in zip(fixings, prices):
         ax.annotate(
             f"{price:.2f}", xy=(n, price), xytext=(8, -12), textcoords="offset points",

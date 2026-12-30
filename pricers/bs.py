@@ -1,4 +1,5 @@
-"""Black-Scholes prices for European calls and puts with a continuous dividend yield."""
+"""Black-Scholes prices and Greeks (delta, gamma, vega, theta, rho) for European calls and puts
+with a continuous dividend yield."""
 
 import numpy as np
 from scipy.stats import norm

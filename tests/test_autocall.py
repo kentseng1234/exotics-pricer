@@ -26,6 +26,15 @@ def test_rejects_inconsistent_terms(bad):
         AutocallTerms(**bad)
 
 
+@pytest.mark.parametrize(
+    "bad", [{"periods_per_year": 0}, {"periods_per_year": 0, "first_obs": 0.1}, {"maturity": -1.0}]
+)
+def test_a_bad_schedule_is_reported_as_a_bad_schedule(bad):
+    # Checked before anything that divides by the schedule or counts its periods.
+    with pytest.raises(ValueError, match="whole number of periods"):
+        AutocallTerms(**bad)
+
+
 @pytest.mark.parametrize("steps_per_period", [1, 63])
 def test_observations_land_on_the_grid(steps_per_period):
     obs, log_paths = simulate_observations(100.0, R, Q, SIGMA, TERMS, 1_000, 3, steps_per_period)

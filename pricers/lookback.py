@@ -1,4 +1,6 @@
-"""Floating-strike lookback put: closed form under Black-Scholes, continuous monitoring."""
+"""Floating-strike lookback put, priced three ways: the Black-Scholes closed form (continuous
+monitoring), Monte Carlo (discrete fixings, or continuous with a Brownian bridge), and a CRR
+tree with a running-maximum state."""
 
 import numpy as np
 from scipy.stats import norm

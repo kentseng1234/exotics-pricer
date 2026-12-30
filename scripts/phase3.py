@@ -54,7 +54,7 @@ def plot_delta_gamma_near_observation():
     spots = np.arange(55.0, 130.5, 1.0)
     cases = (
         ("1 day before an observation", AutocallTerms(first_obs=1 / 252), ORANGE),
-        ("Mid-period (6 weeks before)", AutocallTerms(first_obs=0.125), BLUE),
+        ("Mid-period (1.5 months before)", AutocallTerms(first_obs=0.125), BLUE),
     )
     curves = [(label, greeks_vs_spot(spots, R, Q, SIGMA, terms, 200_000, SEED, SPREAD), colour)
               for label, terms, colour in cases]
@@ -118,7 +118,7 @@ def plot_end_date_probabilities():
     labels = [f"{t:g}" for t in times]
 
     fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
-    bars = ax.bar(labels[:-1], probs[:-1], color=BLUE, width=0.7, edgecolor="white", linewidth=2)
+    ax.bar(labels[:-1], probs[:-1], color=BLUE, width=0.7, edgecolor="white", linewidth=2)
     ax.bar(labels[-1:], probs[-1:], color=ORANGE, width=0.7, edgecolor="white", linewidth=2)
     for x, p in zip(labels, probs):
         ax.annotate(f"{p:.1f}%", xy=(x, p), xytext=(0, 3), textcoords="offset points", ha="center",
@@ -130,10 +130,9 @@ def plot_end_date_probabilities():
     )
     ax.annotate("held to maturity", xy=(labels[-1], probs[-1]), xytext=(0, 16), textcoords="offset points",
                 ha="center", color=INK_SECONDARY, fontsize=9)
-    ax.grid(axis="x", visible=False)
     style(ax, "When the autocall ends: half are called on the first date", "Observation date (years)",
           "Probability (%)")
-    ax.grid(axis="x", visible=False)
+    ax.grid(axis="x", visible=False)  # after style(), which turns the grid on
     fig.tight_layout()
     path = OUT / "phase3_end_date_probabilities.png"
     fig.savefig(path)

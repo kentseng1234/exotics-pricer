@@ -1,4 +1,4 @@
-"""Autocallable note: terms, simulation on the observation dates, and pricing.
+"""Autocallable note: terms, simulation on the observation dates, pricing, and Greeks.
 
 The note pays a coupon on each observation date where the stock is at or above the coupon
 barrier, redeems early at par on the first date (before maturity) where the stock is at or
@@ -41,13 +41,14 @@ class AutocallTerms:
     first_obs: float | None = None
 
     def __post_init__(self):
-        if self.first_obs is not None and not 0 < self.first_obs <= 1.0 / self.periods_per_year:
-            raise ValueError("first_obs must be in (0, one period]")
+        # The schedule comes first: the other checks divide by or compare against it.
         n = self.maturity * self.periods_per_year
-        if not 0 <= self.non_call_periods < n:
-            raise ValueError("non_call_periods must be between 0 and the number of periods minus 1")
         if self.maturity <= 0 or self.periods_per_year < 1 or abs(n - round(n)) > 1e-9:
             raise ValueError("maturity x periods_per_year must be a positive whole number of periods")
+        if not 0 <= self.non_call_periods < n:
+            raise ValueError("non_call_periods must be between 0 and the number of periods minus 1")
+        if self.first_obs is not None and not 0 < self.first_obs <= 1.0 / self.periods_per_year:
+            raise ValueError("first_obs must be in (0, one period]")
         if not 0 < self.knock_in_barrier <= self.coupon_barrier <= self.autocall_barrier:
             raise ValueError("barriers must satisfy 0 < knock-in <= coupon <= autocall")
 

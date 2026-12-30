@@ -43,9 +43,10 @@ def test_price_never_falls_as_the_ratio_rises():
     assert all(a <= b for a, b in zip(prices, prices[1:]))
 
 
-def test_low_ratios_never_ratchet():
-    # The high has to pass K0 / ratio before the strike moves; at ratio 0.5 that is 200,
-    # which a 25%-vol stock essentially never reaches in a year.
+def test_a_low_ratio_prices_the_same_as_the_vanilla():
+    # At ratio 0.5 the strike only moves once a reset-date high passes K0 / 0.5 = 200. Several
+    # hundred of these paths do get there, but the payoff only changes if the stock then falls
+    # below half that high by expiry, which none of them do, so the two prices match exactly.
     assert mc(0.5)[0] == mc(0.0)[0]
 
 
