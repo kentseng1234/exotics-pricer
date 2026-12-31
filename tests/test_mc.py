@@ -89,3 +89,16 @@ def test_uneven_grid_simulator_rejects_bad_times(times):
 
     with pytest.raises(ValueError):
         simulate_gbm_at(S0, R, Q, SIGMA, times, 10, seed=1)
+
+
+@pytest.mark.parametrize(
+    "bad", [{"n_paths": 0}, {"n_paths": -10}, {"n_paths": 100.0}, {"n_paths": 101}, {"sigma": -0.1}]
+)
+def test_uneven_grid_simulator_rejects_bad_path_counts_and_vol(bad):
+    # The same checks as simulate_gbm. Before them, 0 paths quietly gave an empty array (and
+    # a NaN autocall price) and a negative vol was accepted as if it were positive.
+    from pricers.mc import simulate_gbm_at
+
+    args = {"S0": S0, "r": R, "q": Q, "sigma": SIGMA, "times": [0.5, 1.0], "n_paths": 100, "seed": 1} | bad
+    with pytest.raises(ValueError):
+        simulate_gbm_at(**args)

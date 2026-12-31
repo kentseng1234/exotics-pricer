@@ -3,6 +3,17 @@
 import numpy as np
 
 
+def _check_paths_and_vol(n_paths, sigma, antithetic):
+    """Checks both simulators share: a whole, positive number of paths (even, so the mirror
+    pairs work out, when antithetic=True) and a volatility that isn't negative."""
+    if not isinstance(n_paths, (int, np.integer)) or n_paths < 1:
+        raise ValueError(f"n_paths must be a positive integer, got {n_paths!r}")
+    if antithetic and n_paths % 2:
+        raise ValueError("n_paths must be even when antithetic=True")
+    if sigma < 0:
+        raise ValueError(f"sigma must be >= 0, got {sigma}")
+
+
 def simulate_gbm(S0, r, q, sigma, T, n_steps, n_paths, seed, antithetic=True):
     """Simulate log-prices of a GBM under the risk-neutral measure.
 
@@ -13,13 +24,11 @@ def simulate_gbm(S0, r, q, sigma, T, n_steps, n_paths, seed, antithetic=True):
     With antithetic=True the normals for the second half of the paths are the negatives
     of the first half, so path i and path i + n_paths / 2 are mirror images.
     """
-    for name, value in (("n_steps", n_steps), ("n_paths", n_paths)):
-        if not isinstance(value, (int, np.integer)) or value < 1:
-            raise ValueError(f"{name} must be a positive integer, got {value!r}")
-    if sigma < 0 or T <= 0:
-        raise ValueError(f"need sigma >= 0 and T > 0, got sigma={sigma}, T={T}")
-    if antithetic and n_paths % 2:
-        raise ValueError("n_paths must be even when antithetic=True")
+    if not isinstance(n_steps, (int, np.integer)) or n_steps < 1:
+        raise ValueError(f"n_steps must be a positive integer, got {n_steps!r}")
+    if T <= 0:
+        raise ValueError(f"T must be positive, got {T}")
+    _check_paths_and_vol(n_paths, sigma, antithetic)
     rng = np.random.default_rng(seed)
     dt = T / n_steps
     if antithetic:
@@ -57,8 +66,7 @@ def simulate_gbm_at(S0, r, q, sigma, times, n_paths, seed, antithetic=True):
     times = np.asarray(times, dtype=float)
     if times.ndim != 1 or len(times) == 0 or times[0] <= 0 or np.any(np.diff(times) <= 0):
         raise ValueError("times must be a non-empty, strictly increasing array of positive times")
-    if antithetic and n_paths % 2:
-        raise ValueError("n_paths must be even when antithetic=True")
+    _check_paths_and_vol(n_paths, sigma, antithetic)
     rng = np.random.default_rng(seed)
     dt = np.diff(times, prepend=0.0)
     if antithetic:
