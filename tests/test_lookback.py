@@ -36,6 +36,17 @@ def test_smooth_through_r_equals_q():
     assert min(below, above) < at < max(below, above)
 
 
+@pytest.mark.parametrize("s_max", [None, 120.0])
+def test_r_equals_q_is_the_exact_limit_from_both_sides(s_max):
+    # The r = q formula is the limit of the general one, so it must sit at the midpoint of the
+    # general formula's values just either side (to within curvature, about 3e-9 here). The old
+    # approach of moving q by 1e-6 was off by 4e-5 to 6e-5.
+    at = lookback_put_closed_form(S0, R, R, SIGMA, T, s_max)
+    below = lookback_put_closed_form(S0, R, R - 1e-5, SIGMA, T, s_max)
+    above = lookback_put_closed_form(S0, R, R + 1e-5, SIGMA, T, s_max)
+    assert at == pytest.approx(0.5 * (below + above), abs=1e-7)
+
+
 def test_higher_running_max_is_worth_more():
     prices = [lookback_put_closed_form(S0, R, Q, SIGMA, T, s_max=m) for m in (100, 110, 130)]
     assert prices[0] < prices[1] < prices[2]

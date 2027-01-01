@@ -8,8 +8,9 @@ from scipy.stats import norm
 from pricers.mc import mc_estimate, simulate_gbm
 from pricers.tree import crr_params
 
-# How far q is moved away from r when they are (almost) equal, to avoid dividing by zero.
-_RATE_NUDGE = 1e-6
+# Below this gap between r and q, the r = q formula is used. The general formula's two a-terms
+# grow like 1 / (r - q) and cancel, so closer than this they lose digits to rounding.
+_RATE_GAP = 1e-8
 
 
 def lookback_put_closed_form(S0, r, q, sigma, T, s_max=None):
@@ -26,7 +27,10 @@ def lookback_put_closed_form(S0, r, q, sigma, T, s_max=None):
 
         price = M e^{-rT} [N(b1) - a e^{Y2} N(-b3)] + S0 e^{-qT} a N(-b2) - S0 e^{-qT} N(b2)
 
-    The a = sigma^2 / (2 (r - q)) term blows up when r = q, so q is nudged slightly.
+    When r = q, a is infinite, but the two terms containing it cancel to a finite limit
+    (expand them to first order in r - q), which gives the exact r = q price:
+
+        price = M e^{-rT} N(b1) - S0 e^{-qT} N(b2) + S0 e^{-qT} sigma sqrt(T) [phi(b2) - b2 N(-b2)]
     """
     for name, value in (("S0", S0), ("sigma", sigma), ("T", T)):
         if value <= 0:
@@ -34,13 +38,17 @@ def lookback_put_closed_form(S0, r, q, sigma, T, s_max=None):
     M = S0 if s_max is None else s_max
     if M < S0:
         raise ValueError(f"s_max ({M}) cannot be below the current price S0 ({S0})")
-    if abs(r - q) < _RATE_NUDGE:
-        q = r - _RATE_NUDGE
 
     vol_sqrt_t = sigma * np.sqrt(T)
     log_m = np.log(M / S0)
     b1 = (log_m + (-r + q + 0.5 * sigma**2) * T) / vol_sqrt_t
     b2 = b1 - vol_sqrt_t
+    if abs(r - q) < _RATE_GAP:
+        return (
+            M * np.exp(-r * T) * norm.cdf(b1)
+            - S0 * np.exp(-q * T) * norm.cdf(b2)
+            + S0 * np.exp(-q * T) * vol_sqrt_t * (norm.pdf(b2) - b2 * norm.cdf(-b2))
+        )
     b3 = (log_m + (r - q - 0.5 * sigma**2) * T) / vol_sqrt_t
     y2 = 2.0 * (r - q - 0.5 * sigma**2) * log_m / sigma**2
     a = sigma**2 / (2.0 * (r - q))
