@@ -2,6 +2,8 @@ import itertools
 
 import numpy as np
 import pytest
+from scipy.integrate import quad
+from scipy.stats import norm
 
 from pricers.bs import bs_put
 from pricers.lookback import lookback_put_closed_form, lookback_put_mc, lookback_put_tree
@@ -58,6 +60,48 @@ def test_very_high_running_max_is_a_forward():
     m = 1000.0
     expected = m * np.exp(-R * T) - S0 * np.exp(-Q * T)
     assert lookback_put_closed_form(S0, R, Q, SIGMA, T, s_max=m) == pytest.approx(expected, abs=1e-8)
+
+
+def lookback_put_by_integration(s0, r, q, sigma, t, s_max):
+    """The same price computed a second way, from the distribution of the running maximum.
+
+    log(S_u / S0) = nu u + sigma W_u with nu = r - q - sigma^2 / 2. By the reflection principle
+    its maximum X over [0, t] has, for x >= 0,
+
+        P(X > x) = N((nu t - x) / (sigma sqrt t)) + e^{2 nu x / sigma^2} N((-nu t - x) / (sigma sqrt t)).
+
+    With a = s_max / S0 the maximum at expiry is S0 max(a, e^X), and
+    E[max(a, e^X)] = a + (integral from ln a to infinity of e^x P(X > x) dx).
+    """
+    a = s_max / s0
+    nu = r - q - 0.5 * sigma**2
+    sd = sigma * np.sqrt(t)
+
+    def tail(x):
+        return norm.cdf((nu * t - x) / sd) + np.exp(2 * nu * x / sigma**2) * norm.cdf((-nu * t - x) / sd)
+
+    lo = np.log(a)
+    hi = lo + 40 * sd + abs(nu) * t + 5  # the integrand is far below 1e-100 by here
+    integral, _ = quad(lambda x: np.exp(x) * tail(x), lo, hi, limit=500, epsabs=1e-12, epsrel=1e-12)
+    return np.exp(-r * t) * s0 * (a + integral) - s0 * np.exp(-q * t)
+
+
+@pytest.mark.parametrize(
+    "s0, r, q, sigma, t, s_max",
+    [
+        (100.0, 0.05, 0.00, 0.25, 1.0, 100.0),  # base case
+        (100.0, 0.05, 0.03, 0.25, 1.0, 100.0),  # dividends
+        (100.0, 0.02, 0.08, 0.25, 1.0, 100.0),  # q above r
+        (100.0, 0.05, 0.05, 0.25, 1.0, 100.0),  # r = q
+        (100.0, 0.05, 0.05, 0.25, 1.0, 120.0),  # r = q, running max above spot
+        (100.0, 0.05, 0.00, 0.25, 1.0, 120.0),  # running max above spot
+        (100.0, 0.01, 0.00, 0.40, 2.0, 105.0),  # high vol, two years
+        (80.0, 0.05, 0.02, 0.15, 0.5, 95.0),  # low vol, six months
+    ],
+)
+def test_closed_form_matches_direct_integration_of_the_running_max(s0, r, q, sigma, t, s_max):
+    expected = lookback_put_by_integration(s0, r, q, sigma, t, s_max)
+    assert lookback_put_closed_form(s0, r, q, sigma, t, s_max) == pytest.approx(expected, abs=1e-8)
 
 
 @pytest.mark.parametrize("bad", [{"S0": 0.0}, {"sigma": 0.0}, {"T": -1.0}, {"s_max": 90.0}])
