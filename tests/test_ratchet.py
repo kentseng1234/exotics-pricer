@@ -83,6 +83,16 @@ def test_tree_matches_brute_force_over_every_path(ratio, n_resets, n):
     assert ratchet_put_tree(S0, K0, R, Q, SIGMA, T, ratio, n_resets, n) == pytest.approx(expected, abs=1e-10)
 
 
+@pytest.mark.parametrize("bad", [{"sigma": -SIGMA}, {"n": 0}])
+def test_tree_rejects_a_negative_vol_and_zero_steps(bad):
+    # A negative vol swaps u and d, so the recorded high became a low, the strike never
+    # ratcheted, and the tree quietly priced a plain put (7.45, not 9.03). Zero steps passed
+    # the multiple-of-resets check and then divided by zero.
+    args = {"sigma": SIGMA, "n": DAILY} | bad
+    with pytest.raises(ValueError, match="positive"):
+        ratchet_put_tree(S0, K0, R, Q, args["sigma"], T, 0.9, MONTHLY, args["n"])
+
+
 @pytest.mark.parametrize("ratio, expected", [(0.9, 9.03), (0.8, 7.61)])
 def test_tree_known_monthly_prices_and_agreement_with_mc(ratio, expected):
     tree = ratchet_put_tree(S0, K0, R, Q, SIGMA, T, ratio, MONTHLY, DAILY)

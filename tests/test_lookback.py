@@ -174,6 +174,13 @@ def test_tree_matches_brute_force_over_every_path(n):
     assert lookback_put_tree(S0, R, Q, SIGMA, T, n) == pytest.approx(expected, abs=1e-10)
 
 
+def test_tree_rejects_a_negative_vol():
+    # A negative vol swaps u and d, so the tracked max became the running min and the
+    # payoff min - S_T is never positive: the 50-step tree used to return -19.22.
+    with pytest.raises(ValueError, match="sigma must be positive"):
+        lookback_put_tree(S0, R, Q, -SIGMA, T, 50)
+
+
 def test_tree_converges_up_towards_the_formula():
     closed = lookback_put_closed_form(S0, R, Q, SIGMA, T)
     p200 = lookback_put_tree(S0, R, Q, SIGMA, T, 200)

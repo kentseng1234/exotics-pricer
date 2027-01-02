@@ -55,6 +55,26 @@ def test_rejects_probability_outside_zero_one():
         crr_vanilla(S0, K, 0.5, 0.0, 0.01, T, 1)
 
 
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        ({"n": 0}, "n must be a positive integer"),
+        ({"n": -5}, "n must be a positive integer"),
+        ({"n": 2.5}, "n must be a positive integer"),
+        ({"sigma": 0.0}, "sigma must be positive"),
+        ({"sigma": -0.25}, "sigma must be positive"),
+        ({"T": 0.0}, "T must be positive"),
+        ({"T": -1.0}, "T must be positive"),
+    ],
+)
+def test_rejects_bad_steps_vol_and_expiry(bad, message):
+    # Before these checks, 0 steps divided by zero, 2.5 steps hit a TypeError, zero vol or
+    # zero time blamed the step count, and a negative vol priced without complaint.
+    args = {"S0": S0, "K": K, "r": R, "q": Q, "sigma": SIGMA, "T": T, "n": 100} | bad
+    with pytest.raises(ValueError, match=message):
+        crr_vanilla(**args)
+
+
 def test_rejects_unknown_kind():
     with pytest.raises(ValueError):
         crr_vanilla(S0, K, R, Q, SIGMA, T, 10, kind="straddle")

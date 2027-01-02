@@ -109,8 +109,6 @@ def lookback_put_tree(S0, r, q, sigma, T, n):
     compared with a Gaussian walk observed on the same dates, so an n-step tree is worth a
     little more than an n-fixing Monte Carlo contract.
     """
-    if n < 1:
-        raise ValueError(f"n must be at least 1, got {n}")
     _, u, _, p, disc = crr_params(r, q, sigma, T, n)
 
     j = np.arange(n + 1)[:, None]
